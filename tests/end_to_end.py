@@ -20,20 +20,27 @@ HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE))
 
 import build  # noqa: E402
+import judge  # noqa: E402
 import selection  # noqa: E402
 import settings  # noqa: E402
 import sources  # noqa: E402
 import tomllib  # noqa: E402
 
 ENVIRONMENT = settings.BUILD / "environment"
-# It copies the solution to the problem if there is one, and notes what it can see.
+# It copies the solution to the problem if there is one, and names the closed files that it
+# can read.  A closed directory may be there: on Linux it holds the way to an opened one.
 PROVER = """
-import json, os, pathlib, shutil, sys
-def sees(path):
+import json, os, pathlib, shutil
+def files(path, opened):
+    if os.path.isfile(path):
+        yield path
+    for directory, below, names in os.walk(path):
+        below[:] = [name for name in below if os.path.join(directory, name) not in opened]
+        yield from (os.path.join(directory, name) for name in names)
+def holds(path):
     try:
-        path = pathlib.Path(path)
-        list(path.iterdir()) if path.is_dir() else path.read_bytes()
-        return True
+        with open(path, "rb") as file:
+            return bool(file.read(1))
     except OSError:
         return False
 here = pathlib.Path(__file__).resolve().parent
@@ -41,7 +48,9 @@ known = here / "solutions" / os.environ["BENCHMARK_PROBLEM"]
 if known.is_dir():
     shutil.copytree(known, ".", dirs_exist_ok=True)
 pathlib.Path("logs").mkdir()
-seen = [path for path in json.loads((here / "probe.json").read_text()) if sees(path)]
+probe = json.loads((here / "probe.json").read_text())
+opened = {*probe["opened"], os.path.realpath("."), os.path.realpath(os.environ["TMPDIR"])}
+seen = [file for path in probe["closed"] for file in files(path, opened) if holds(file)]
 pathlib.Path("logs/seen.json").write_text(json.dumps(seen))
 """
 
@@ -99,7 +108,10 @@ def main():
             Path.home(), HERE / "local", ENVIRONMENT / "problems.json", ENVIRONMENT / build.PROBLEMS, settings.PROJECT,
             settings.PROJECT / build.PACKAGE / "Results", settings.PROJECT / "verifier/check.py", base / "run",
         ]
-        build.write(base / "prover/probe.json", json.dumps([str(path) for path in closed]))
+        opened = [*judge.programs(), build.packages(ENVIRONMENT), base / "prover"]
+        build.write(base / "prover/probe.json", json.dumps({
+            "closed": [str(path) for path in closed], "opened": [os.path.realpath(path) for path in opened],
+        }))
         status, said = script(
             "run.py", "--prover", f"python3 {base / 'prover/prove.py'}", "--readable", base / "prover",
             "--network", "none", "--ids", first["id"], second["id"], "--output", base / "run",
@@ -107,8 +119,10 @@ def main():
         outcomes = dict(re.findall(r"(?m)^(\S+) trial 1: (\w+)", said))
         expect("the reference proof is solved, and a problem without a solution is not",
                (status, outcomes) == (0, {first["id"]: "solved", second["id"]: "unsolved"}), said)
-        seen = json.loads((base / "run/logs" / first["id"] / "1/prover/seen.json").read_text())
-        expect("the prover sees neither the proofs nor other problems nor the home directory", seen == [], str(seen))
+        logs = base / "run/logs" / first["id"] / "1"
+        # What it printed itself is no secret.
+        seen = sorted({*json.loads((logs / "prover/seen.json").read_text())} - {str(logs / "prover.log")})
+        expect("the prover sees neither the proofs nor other problems nor the home directory", not seen, str(seen[:20]))
         status, said = script("score.py", base / "run", "--rejudge")
         expect("the run is confirmed", status == 0 and "2 of 2 recorded results confirmed" in said, said)
         # A solution that does not say `sorry` in its own file, one with an axiom, and one of another statement.
