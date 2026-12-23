@@ -1,0 +1,4 @@
+# Everything that belongs to this machine: problems, runs, settings. README.md
+/local/
+__pycache__/
+.DS_Store

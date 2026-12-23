@@ -1,0 +1,14 @@
+# Settings of one machine. Copy this file to local/settings.toml, which git ignores, and
+# keep what you need. Without that file the scripts use the submodule `project`.
+
+# A checkout of Lean4QIntegrability that is already on this machine, with its mathlib cache.
+# The scripts say so if it is not at the commit that this repository names.
+# project = "~/projects/Lean4QIntegrability"
+
+# Options that run.py takes before those of the command line, by their long names.
+# [run]
+# prover = "~/my_agent/prove.sh"
+# readable = ["~/my_agent"]
+# network = "model-api"
+# model = "MODEL"
+# harness = "HARNESS"

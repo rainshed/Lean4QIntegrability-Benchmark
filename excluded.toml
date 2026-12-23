@@ -1,0 +1,33 @@
+# The generated propositions that are no problem of the benchmark, and why.
+#
+# An entry leaves out the propositions that agree with all its fields. A field is one that
+# problems.json gives a problem: `id`, `kind`, `model`, `criterion`, `boundary`, `condition`,
+# `expectation`, ... Its value is one string or a list of strings, any of which will do.
+# To choose more narrowly later, add an entry. An entry that agrees with no generated
+# proposition is an error, because it says a name wrongly.
+
+[[exclude]]
+kind = ["scope_le", "same_scope"]
+reason = "It compares the scopes of two criteria and says nothing of a model."
+
+[[exclude]]
+kind = "specialization"
+reason = "It says that one subdomain is a special case of another."
+
+[[exclude]]
+kind = "covers"
+reason = "It says that several criteria together decide a family of models."
+
+[[exclude]]
+kind = "whole"
+reason = "It says that a subdomain has no condition. `fun _ => trivial` proves every one that is true."
+
+[[exclude]]
+model = ["SpinHalfNearestNeighbor", "SpinOneNearestNeighbor"]
+condition = "freeSpins"
+reason = "The sites do not interact."
+
+[[exclude]]
+model = "SpinHalfNearestNeighbor"
+condition = "isingLongitudinal"
+reason = "All terms of the Hamiltonian commute with each other."

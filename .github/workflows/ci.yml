@@ -1,0 +1,82 @@
+name: ci
+# Everything here is about this repository alone: Lean4QIntegrability does not know of it,
+# and a change there does nothing here until someone moves the commit of `project`.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  # What needs no Lean, with the sandbox of each system.
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      # Ubuntu keeps user namespaces from unprivileged programs unless told otherwise.
+      - name: Install the Linux sandbox
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # The tests of the sandbox are skipped where none works, so this must not pass there.
+      - name: The sandbox holds a command to its rules
+        run: python3 -c "import sandbox, sys; sys.exit(sandbox.fault())"
+      - run: python3 -m unittest discover -s tests
+  # The steps of README.md on a machine that has nothing yet, and then every problem.
+  from-nothing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install elan and the Linux sandbox
+        run: |
+          curl -sSfL https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          sudo apt-get update
+          sudo apt-get install --yes bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Fetch the mathlib cache
+        run: cd project && lake exe cache get
+      - name: Build the problems
+        run: python3 build.py
+      - name: Run the example prover on the smoke set
+        run: python3 run.py --prover "python3 examples/tactics.py" --network none --smoke --time-limit 600
+      - name: Judge the reference proof of a problem and false solutions
+        run: python3 tests/end_to_end.py
+      # Which problems passed before: only those that changed since are checked. What passed
+      # is kept also if another one failed.
+      - uses: actions/cache/restore@v4
+        with:
+          path: local/build/checked.json
+          key: checked-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: checked-
+      - name: Check that every problem states what was verified
+        run: python3 build.py --check
+      - uses: actions/cache/save@v4
+        if: always() && hashFiles('local/build/checked.json') != ''
+        with:
+          path: local/build/checked.json
+          key: checked-${{ github.run_id }}-${{ github.run_attempt }}

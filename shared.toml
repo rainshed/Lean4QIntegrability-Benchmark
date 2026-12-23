@@ -1,0 +1,18 @@
+# The modules of `Core/` that every problem gets, whole, with their lemmas.
+#
+# They are those that some statement uses, and what these import. build.py finds them, and
+# stops if they are not the ones listed here: a module that is given to all problems may hold
+# a large part of a proof, so someone has to look at it first.
+
+modules = [
+  "Core.Catalog.Basic",
+  "Core.Catalog.NotApplicable",
+  "Core.Catalog.Relation",
+  "Core.Catalog.SizeRestriction",
+  "Core.Lattice.Chain",
+  "Core.Lattice.Family",
+  "Core.Lattice.Locality",
+  "Core.Lattice.Operator",
+  "Core.Spin.Basic",
+  "Core.Spin.Pauli",
+]
